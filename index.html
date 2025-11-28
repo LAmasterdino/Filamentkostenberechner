@@ -1,0 +1,476 @@
+<!doctype html>
+
+<html lang="de">
+
+<head>
+
+<meta charset="utf-8" />
+
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+
+<title>3D Druck Kostenrechner</title>
+
+<style>
+
+  :root{font-family:Inter,Arial,Helvetica,sans-serif;color:#111}
+
+  body{margin:18px;background:#f7f9fc}
+
+  .container{max-width:900px;margin:0 auto}
+
+  h1{font-size:1.6rem;margin-bottom:6px}
+
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+
+  label{font-size:0.9rem;display:block;margin-bottom:6px}
+
+  input,select{width:100%;padding:8px;border-radius:6px;border:1px solid #ddd;background:white}
+
+  .box{padding:12px;border-radius:8px;background:#fff;border:1px solid #eceff3}
+
+  .full{grid-column:1/-1}
+
+  button{padding:10px 14px;border-radius:8px;border:0;background:#2563eb;color:white;cursor:pointer}
+
+  .muted{color:#666;font-size:0.9rem}
+
+  .result{padding:12px;border-radius:8px;background:#fff;border:1px solid #e6eef9}
+
+  .row{display:flex;gap:8px}
+
+  .small{font-size:0.85rem}
+
+  .btn-ghost{background:transparent;border:1px solid #d0d7e6;color:#111}
+
+  .actions{display:flex;gap:8px;flex-wrap:wrap}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="container">
+
+  <h1>3D-Druck Kostenrechner</h1>
+
+  <p class="muted">Ein einfacher Filamentkostenberechner.</p>
+
+  <div class="grid">
+
+    <div class="box">
+
+      <label>Material-Voreinstellungen</label>
+
+      <select id="materialPreset">
+
+        <option value="PLA">PLA — Standard</option>
+
+        <option value="PETG">PETG — Standard</option>
+
+        <option value="TPU">TPU — Standard</option>
+
+        <option value="CUSTOM">Benutzerdefiniert</option>
+
+      </select>
+
+      <small class="muted">Hier das verwendete Filament angeben.</small>
+
+    </div>
+
+    <div class="box">
+
+      <label>Filament Verbrauch (g)</label>
+
+      <input id="filamentG" type="number" step="any" value="43.4" />
+
+      <small class="muted">Gib hier das Gesamtgewicht an, das für das Teil verbraucht wurde (inkl. Stützmaterial).</small>
+
+    </div>
+
+    <div class="box">
+
+      <label>Preis Material (€/kg)</label>
+
+      <input id="priceKg" type="number" step="any" value="25" />
+
+    </div>
+
+    <div class="box">
+
+      <label>Support-Faktor (optional)</label>
+
+      <input id="supportFactor" type="number" step="any" value="1.0" />
+
+      <small class="muted">Wenn du bereits Stützmaterial im Grammwert mitgerechnet hast, lass 1.0. Ansonsten >1.0 (z.B. 1.2 für +20%).</small>
+
+    </div>
+
+    <div class="box">
+
+      <label>Druckzeit (h)</label>
+
+      <input id="printTime" type="number" step="any" value="4.5" />
+
+    </div>
+
+    <div class="box">
+
+      <label>Druckerleistung (W)</label>
+
+      <input id="powerW" type="number" step="any" value="120" />
+
+    </div>
+
+    <div class="box">
+
+      <label>Strompreis (€/kWh)</label>
+
+      <input id="elecPrice" type="number" step="any" value="0.30" />
+
+    </div>
+
+    <div class="box">
+
+      <label>Druckerpreis (€)</label>
+
+      <input id="printerPrice" type="number" step="any" value="400" />
+
+    </div>
+
+    <div class="box">
+
+      <label>Drucker Lebensdauer (h)*</label>
+
+      <input id="printerLife" type="number" step="any" value="4000" />
+
+    </div>
+
+    <div class="box">
+
+      <label>Nachbearbeitung (€/Teil)*</label>
+
+      <input id="postProc" type="number" step="any" value="2" />
+
+    </div>
+
+    <div class="box">
+
+      <label>Fehlerquote (%)</label>
+
+      <input id="failRate" type="number" step="any" value="5" />
+
+    </div>
+
+    <div class="box">
+
+      <label>Gewünschter Profit</label>
+
+      <div class="row" style="margin-top:6px">
+
+        <select id="profitType" style="width:40%">
+
+          <option value="percent">Prozent (%)</option>
+
+          <option value="fixed">Fester Betrag (€)</option>
+
+        </select>
+
+        <input id="profitValue" type="number" step="any" value="30" style="width:60%" />
+
+      </div>
+
+      <small class="muted">Wähle, ob der Profit als Prozent des Selbstkostenpreises oder als fixer Aufschlag angegeben wird.</small>
+
+    </div>
+
+    <div class="full">
+
+      <div class="actions">
+
+        <button id="calcBtn">Berechnen</button>
+
+        <button id="copyBtn" class="btn-ghost">Kopieren</button>
+
+        <button id="downloadBtn" class="btn-ghost">Als .txt herunterladen</button>
+
+      </div>
+
+    </div>
+
+    <div class="full result" id="output" aria-live="polite">
+
+      Ergebnisse erscheinen hier.
+
+    </div>
+
+  </div>
+
+</div>
+
+<script>
+
+// Presets (Dichte nur zur Info, Rechnung benutzt Gramm direkt)
+
+const presets = {
+
+  PLA: {density:1.24, price:25, support:1.0},
+
+  PETG:{density:1.27, price:30, support:1.05},
+
+  TPU:{density:1.20, price:35, support:1.03}
+
+};
+
+const $ = id => document.getElementById(id);
+
+function applyPreset(name){
+
+  if(!presets[name]) return;
+
+  const p = presets[name];
+
+  $('priceKg').value = p.price;
+
+  // Suggest support factor but don't overwrite if user customized (simple heuristic)
+
+  const currentSupport = parseFloat($('supportFactor').value);
+
+  if(!currentSupport || currentSupport === 1.0) $('supportFactor').value = p.support;
+
+}
+
+$('materialPreset').addEventListener('change', (e)=>{
+
+  applyPreset(e.target.value);
+
+});
+
+function calc(){
+
+  // Read inputs
+
+  const filament_g = parseFloat($('filamentG').value) || 0;
+
+  const priceKg = parseFloat($('priceKg').value) || 0;
+
+  const supportFactor = parseFloat($('supportFactor').value) || 1.0;
+
+  const printTime = parseFloat($('printTime').value) || 0;
+
+  const powerW = parseFloat($('powerW').value) || 0;
+
+  const elecPrice = parseFloat($('elecPrice').value) || 0;
+
+  const printerPrice = parseFloat($('printerPrice').value) || 0;
+
+  const printerLife = parseFloat($('printerLife').value) || 1;
+
+  const postProc = parseFloat($('postProc').value) || 0;
+
+  const failPct = (parseFloat($('failRate').value) || 0) / 100;
+
+  const profitType = $('profitType').value;
+
+  const profitValue = parseFloat($('profitValue').value) || 0;
+
+  // Material: user gives grams (including support) — but we still apply supportFactor option if they want to multiply
+
+  const total_filament_g = filament_g * supportFactor;
+
+  const weight_kg = total_filament_g / 1000;
+
+  const material_cost = weight_kg * priceKg;
+
+  // Energy
+
+  const energy_kWh = (powerW / 1000) * printTime;
+
+  const energy_cost = energy_kWh * elecPrice;
+
+  // Depreciation
+
+  const depreciation_per_hour = printerPrice / printerLife;
+
+  const depreciation_cost = depreciation_per_hour * printTime;
+
+  // Subtotal
+
+  const subtotal = material_cost + energy_cost + depreciation_cost + postProc;
+
+  // Failure factor
+
+  const failure_factor = (1 - failPct) > 0 ? 1 / (1 - failPct) : 1;
+
+  const expected_total = subtotal * failure_factor;
+
+  // Profit
+
+  let profit_amount = 0;
+
+  if(profitType === 'percent'){
+
+    profit_amount = expected_total * (profitValue / 100);
+
+  } else {
+
+    profit_amount = profitValue; // fixed €
+
+  }
+
+  const price_with_profit = expected_total + profit_amount;
+
+  // Build result text
+
+  const lines = [];
+
+  lines.push('3D-Druck Kostenübersicht');
+
+  lines.push('------------------------');
+
+  lines.push(`Filament (eingetragen): ${filament_g.toFixed(2)} g`);
+
+  lines.push(`Support-Faktor: ${supportFactor.toFixed(2)} → verwendetes Filament: ${total_filament_g.toFixed(2)} g`);
+
+  lines.push(`Materialgewicht: ${weight_kg.toFixed(4)} kg`);
+
+  lines.push(`Materialkosten: € ${material_cost.toFixed(2)}`);
+
+  lines.push(`Energiekosten: € ${energy_cost.toFixed(2)}  (${energy_kWh.toFixed(3)} kWh)`);
+
+  lines.push(`Abschreibung Drucker: € ${depreciation_cost.toFixed(2)}`);
+
+  lines.push(`Nachbearbeitung: € ${postProc.toFixed(2)}`);
+
+  lines.push('');
+
+  lines.push(`Zwischensumme (vor Fehlerkorrektur): € ${subtotal.toFixed(2)}`);
+
+  lines.push(`Erwartete Fehlerquote: ${(failPct*100).toFixed(2)}% → Faktor ${failure_factor.toFixed(4)}`);
+
+  lines.push(`Erwartete Gesamtkosten (Selbstkosten): € ${expected_total.toFixed(2)}`);
+
+  lines.push('');
+
+  if(profitType === 'percent'){
+
+    lines.push(`Gewünschter Profit: ${profitValue.toFixed(2)}% → € ${profit_amount.toFixed(2)}`);
+
+  } else {
+
+    lines.push(`Gewünschter Profit: € ${profit_amount.toFixed(2)} (fester Aufschlag)`);
+
+  }
+
+  lines.push(`Verkaufspreis (inkl. Profit): € ${price_with_profit.toFixed(2)}`);
+
+  const resultText = lines.join('\n');
+
+  // Display nicely in HTML
+
+  $('output').innerHTML = `
+
+    <strong>Ergebnis:</strong>
+
+    <div style="margin-top:8px">
+
+      <div class="small">Material (inkl. Support): € ${material_cost.toFixed(2)}</div>
+
+      <div class="small">Energie: € ${energy_cost.toFixed(2)} (${energy_kWh.toFixed(3)} kWh)</div>
+
+      <div class="small">Abschreibung Drucker: € ${depreciation_cost.toFixed(2)}</div>
+
+      <div class="small">Nachbearbeitung: € ${postProc.toFixed(2)}</div>
+
+      <hr>
+
+      <div class="small">Zwischensumme: € ${subtotal.toFixed(2)}</div>
+
+      <div class="small">Fehlerkorrektur (${(failPct*100).toFixed(2)}%): Faktor ${failure_factor.toFixed(4)}</div>
+
+      <h3 style="margin:6px 0">Selbstkosten: € ${expected_total.toFixed(2)}</h3>
+
+      <div class="small">Gewünschter Profit: ${profitType === 'percent' ? (profitValue.toFixed(2) + '%') : ('€ ' + profit_amount.toFixed(2))}</div>
+
+      <h2 style="margin-top:8px">Verkaufspreis: € ${price_with_profit.toFixed(2)}</h2>
+
+      <hr>
+
+      <pre id="resultPlain" style="white-space:pre-wrap;background:#f3f7fb;padding:8px;border-radius:6px;border:1px solid #e6eef9">${escapeHtml(resultText)}</pre>
+
+    </div>
+
+  `;
+
+  // Store last result text for export
+
+  window.__lastResultText = resultText;
+
+}
+
+function escapeHtml(s){
+
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+}
+
+// Copy & download handlers
+
+$('copyBtn').addEventListener('click', ()=>{
+
+  const text = window.__lastResultText || '';
+
+  if(!text){ alert('Bitte erst berechnen.'); return; }
+
+  navigator.clipboard.writeText(text).then(()=>{
+
+    alert('Ergebnis kopiert!');
+
+  }).catch(()=>{
+
+    alert('Kopieren fehlgeschlagen — versuche manuell zu markieren.');
+
+  });
+
+});
+
+$('downloadBtn').addEventListener('click', ()=>{
+
+  const text = window.__lastResultText || '';
+
+  if(!text){ alert('Bitte erst berechnen.'); return; }
+
+  const blob = new Blob([text], {type:'text/plain;charset=utf-8'});
+
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement('a');
+
+  a.href = url;
+
+  a.download = '3d-druck-kosten.txt';
+
+  document.body.appendChild(a);
+
+  a.click();
+
+  a.remove();
+
+  URL.revokeObjectURL(url);
+
+});
+
+// initial events
+
+$('calcBtn').addEventListener('click', calc);
+
+applyPreset('PLA');
+
+calc();
+
+</script>
+
+</body>
+
+</html>
+
